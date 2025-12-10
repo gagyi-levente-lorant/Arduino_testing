@@ -48,6 +48,13 @@ int currentContrast = 0;
 
 String emotionStr = "neutral"; // receives "happy"/"sad"/"neutral" from serial
 
+// Prompt system
+int loopCounter = 0;
+int promptInterval = 15000; 
+bool waitingForResponse = false;
+String prompts[] = {"make happy", "make sad", "make number"};
+int currentPromptIndex = 0;
+
 
 void segmentedDisplaySetup(){
   byte numDigits = 1;
@@ -85,13 +92,31 @@ void setup() {
 
 void loop() {
 
-  
-  // Read incoming serial lines (emotion strings from ROS2 node)
+  // Increment loop counter and check if we should send a prompt
+  if (!waitingForResponse)
+    loopCounter++;
+  if (loopCounter >= promptInterval && !waitingForResponse) {
+    // Send a random prompt
+    currentPromptIndex = random(0, 3);
+    Serial.println(prompts[currentPromptIndex]);
+    waitingForResponse = true;
+    loopCounter = 0;
+    promptInterval = random(15000, 21000); // next interval: 15-20 loops
+  }
+
+  // Read incoming serial lines
   if (Serial.available()) {
     String s = Serial.readStringUntil('\n');
     s.trim();
     if (s.length() > 0) {
-      if (s == "happy" || s == "sad" || s == "neutral") {
+      // Check for "correct" response to reset waiting state
+      if (s == "correct") {
+        waitingForResponse = false;
+        loopCounter = 0;
+        Serial.println("OK");
+      }
+      // Check for emotion responses (still accept while waiting)
+      else if (s == "happy" || s == "sad" || s == "neutral") {
         emotionStr = s;
         // Serial.print("Emotion set: ");
         // Serial.println(emotionStr);
@@ -103,8 +128,22 @@ void loop() {
     do {
 
       u8g2.setContrast(currentContrast);
+      
+      // If waiting for a response, show a left arrow
+      if (waitingForResponse) {
+        // Draw left arrow
+        u8g2.drawPixel(3, 2);
+        u8g2.drawPixel(4, 3);
+        u8g2.drawPixel(5, 4);
+        u8g2.drawPixel(4, 4);
+        u8g2.drawPixel(3, 4);
+        u8g2.drawPixel(2, 4);
+        u8g2.drawPixel(1, 4);
+        u8g2.drawPixel(4, 5);
+        u8g2.drawPixel(3, 6);
+      }
       // If we received an emotion over serial, show a face instead of the game
-      if (emotionStr == "happy") {
+      else if (emotionStr == "happy") {
         // eyes
         u8g2.drawPixel(2, 2);
         u8g2.drawPixel(5, 2);
@@ -129,6 +168,7 @@ void loop() {
           targetX = random(1,6);
           targetY = random(1,6);
           targetHit = false;
+          Serial.println("pew");
         }
 
         if (targetHit == false){
@@ -253,7 +293,7 @@ void loop() {
 
     currentContrast -= count * 15;
 
-    currentContrast = max(0, min(255, currentContrast));
+    currentContrast = max(0, (currentContrast % 256));
 
     // currentSegmentedNumber -= count;
     // if (currentSegmentedNumber < 0){
@@ -265,7 +305,7 @@ void loop() {
 
     // sevseg.setNumber(currentSegmentedNumber);
     
-    Serial.println(count);
+    Serial.println(currentContrast);
   }
 
   clkPinLast = clkPinCurrent;
